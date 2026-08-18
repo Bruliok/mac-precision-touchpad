@@ -3,6 +3,29 @@
 #include <driver.h>
 #include "InputInterrupt.tmh"
 
+/* ED F3: filtro anti-ruido por eje, portado de input_defuzz_abs_event
+   (kernel Linux, drivers/input/input.c) tal como lo usa bcm5974. */
+static USHORT
+AmtPtpDefuzz(
+	_In_ USHORT Value,
+	_In_ USHORT OldValue,
+	_In_ INT Fuzz
+)
+{
+	INT v = (INT) Value;
+	INT o = (INT) OldValue;
+
+	if (Fuzz > 0) {
+		if (v > o - Fuzz / 2 && v < o + Fuzz / 2)
+			return OldValue;
+		if (v > o - Fuzz && v < o + Fuzz)
+			return (USHORT) ((o * 3 + v) / 4);
+		if (v > o - Fuzz * 2 && v < o + Fuzz * 2)
+			return (USHORT) ((o + v) / 2);
+	}
+	return Value;
+}
+
 _IRQL_requires_(PASSIVE_LEVEL)
 NTSTATUS
 AmtPtpConfigContReaderForInterruptEndPoint(
@@ -252,6 +275,8 @@ AmtPtpServiceTouchInputInterrupt(
 	size_t headerSize = (unsigned int) DeviceContext->DeviceInfo->tp_header;
 	size_t fingerprintSize = (unsigned int) DeviceContext->DeviceInfo->tp_fsize;
 	USHORT x = 0, y = 0;
+	BOOL tip = FALSE;
+	INT fuzz_x = 0, fuzz_y = 0;
 
 	Status = STATUS_SUCCESS;
 	PtpReport.ReportID = REPORTID_MULTITOUCH;
@@ -325,17 +350,36 @@ AmtPtpServiceTouchInputInterrupt(
 			f = (const struct TRACKPAD_FINGER*) (f_base + i * fingerprintSize);
 
 			// Translate X and Y
-			x = (AmtRawToInteger(f->abs_x) - DeviceContext->DeviceInfo->x.min) > 0 ? 
+			x = (AmtRawToInteger(f->abs_x) - DeviceContext->DeviceInfo->x.min) > 0 ?
 				((USHORT)(AmtRawToInteger(f->abs_x) - DeviceContext->DeviceInfo->x.min)) : 0;
-			y = (DeviceContext->DeviceInfo->y.max - AmtRawToInteger(f->abs_y)) > 0 ? 
+			y = (DeviceContext->DeviceInfo->y.max - AmtRawToInteger(f->abs_y)) > 0 ?
 				((USHORT)(DeviceContext->DeviceInfo->y.max - AmtRawToInteger(f->abs_y))) : 0;
 
-			// Defuzz functions remain the same
-			// TODO: Implement defuzz later
+			/* ED F3: umbral de dedo-presente a la mitad (era 200): un 2o dedo
+			   apoyado suave reportaba touch_major bajo, el driver lo ignoraba
+			   y el clic fisico de 2 dedos salia como clic izquierdo. */
+			tip = (AmtRawToInteger(f->touch_major) << 1) >= 100;
+
+			/* ED F3: defuzz por slot con fuzz = rango/snratio (SN_COORD=250,
+			   mismos valores que bcm5974): mata el jitter que sacaba a los
+			   gestos multi-dedo de su funcion. Solo filtra si el mismo slot
+			   ya traia dedo en el reporte anterior. */
+			fuzz_x = (DeviceContext->DeviceInfo->x.max - DeviceContext->DeviceInfo->x.min)
+				/ DeviceContext->DeviceInfo->x.snratio;
+			fuzz_y = (DeviceContext->DeviceInfo->y.max - DeviceContext->DeviceInfo->y.min)
+				/ DeviceContext->DeviceInfo->y.snratio;
+			if (tip && DeviceContext->DefuzzPrevTouch[i]) {
+				x = AmtPtpDefuzz(x, DeviceContext->DefuzzPrevX[i], fuzz_x);
+				y = AmtPtpDefuzz(y, DeviceContext->DefuzzPrevY[i], fuzz_y);
+			}
+			DeviceContext->DefuzzPrevX[i] = x;
+			DeviceContext->DefuzzPrevY[i] = y;
+			DeviceContext->DefuzzPrevTouch[i] = tip;
+
 			PtpReport.Contacts[i].ContactID = (UCHAR) i;
 			PtpReport.Contacts[i].X = x;
 			PtpReport.Contacts[i].Y = y;
-			PtpReport.Contacts[i].TipSwitch = (AmtRawToInteger(f->touch_major) << 1) >= 200;
+			PtpReport.Contacts[i].TipSwitch = tip;
 			PtpReport.Contacts[i].Confidence = (AmtRawToInteger(f->touch_minor) << 1) > 0;
 
 #ifdef INPUT_CONTENT_TRACE
@@ -354,6 +398,11 @@ AmtPtpServiceTouchInputInterrupt(
 				(UCHAR) i
 			);
 #endif
+		}
+
+		/* ED F3: los slots que quedaron sin dedo no heredan historia */
+		for (; i < PTP_MAX_CONTACT_POINTS; i++) {
+			DeviceContext->DefuzzPrevTouch[i] = FALSE;
 		}
 	}
 

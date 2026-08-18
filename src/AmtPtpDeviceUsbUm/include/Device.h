@@ -26,6 +26,12 @@ typedef struct _DEVICE_CONTEXT
 
 	LARGE_INTEGER				PerfCounter;
 
+	/* ED F3: estado por slot (PTP_MAX_CONTACT_POINTS = 5) para el filtro
+	   anti-ruido; el contexto WDF nace en cero, no requiere init. */
+	USHORT						DefuzzPrevX[5];
+	USHORT						DefuzzPrevY[5];
+	BOOL						DefuzzPrevTouch[5];
+
 } DEVICE_CONTEXT, *PDEVICE_CONTEXT;
 
 //
