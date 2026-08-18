@@ -1,0 +1,29 @@
+name: Build ED (F1 paridad)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ed-build]
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build x64 Release
+        run: msbuild AmtPtpDriver.sln /m /t:Build /p:Configuration=Release /p:Platform=x64
+
+      - name: List build output
+        shell: pwsh
+        run: Get-ChildItem build -Recurse | Select-Object FullName, Length
+
+      - name: Upload driver package
+        uses: actions/upload-artifact@v4
+        with:
+          name: AmtPtpDevice-x64-Release
+          path: build/AmtPtpDeviceUniversalPkg/x64/Release/
+          if-no-files-found: error
