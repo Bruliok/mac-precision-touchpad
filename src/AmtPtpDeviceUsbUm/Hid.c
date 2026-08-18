@@ -57,14 +57,11 @@ AmtPtpGetHidDescriptor(
 		case USB_DEVICE_ID_APPLE_WELLSPRING5_ANSI:
 		case USB_DEVICE_ID_APPLE_WELLSPRING5_ISO:
 		case USB_DEVICE_ID_APPLE_WELLSPRING5_JIS:
-		case USB_DEVICE_ID_APPLE_WELLSPRING5A_ANSI:
-		case USB_DEVICE_ID_APPLE_WELLSPRING5A_ISO:
-		case USB_DEVICE_ID_APPLE_WELLSPRING5A_JIS:
 		{
 			TraceEvents(
 				TRACE_LEVEL_INFORMATION,
 				TRACE_DRIVER,
-				"%!FUNC! Request HID Report Descriptor for MacBook Family, Wellspring 5/5A Series"
+				"%!FUNC! Request HID Report Descriptor for MacBook Family, Wellspring 5 Series"
 			);
 
 			szHidDescriptor = AmtPtp5DefaultHidDescriptor.bLength;
@@ -94,6 +91,13 @@ AmtPtpGetHidDescriptor(
 		case USB_DEVICE_ID_APPLE_WELLSPRING7A_ANSI:
 		case USB_DEVICE_ID_APPLE_WELLSPRING7A_ISO:
 		case USB_DEVICE_ID_APPLE_WELLSPRING7A_JIS:
+		/* ED F2: Wellspring 5A reporta rangos -4750..5280 / -150..6730
+		   (AppleDefinition.h:322) = 10030x6880, exactamente la geometria
+		   que declara el descriptor 7A; el descriptor 5 (9465x6735) es el
+		   del 5 no-A y saturaba el borde derecho/superior del pad. */
+		case USB_DEVICE_ID_APPLE_WELLSPRING5A_ANSI:
+		case USB_DEVICE_ID_APPLE_WELLSPRING5A_ISO:
+		case USB_DEVICE_ID_APPLE_WELLSPRING5A_JIS:
 		{
 			TraceEvents(
 				TRACE_LEVEL_INFORMATION,
@@ -289,9 +293,6 @@ AmtPtpGetReportDescriptor(
 		case USB_DEVICE_ID_APPLE_WELLSPRING5_ANSI:
 		case USB_DEVICE_ID_APPLE_WELLSPRING5_ISO:
 		case USB_DEVICE_ID_APPLE_WELLSPRING5_JIS:
-		case USB_DEVICE_ID_APPLE_WELLSPRING5A_ANSI:
-		case USB_DEVICE_ID_APPLE_WELLSPRING5A_ISO:
-		case USB_DEVICE_ID_APPLE_WELLSPRING5A_JIS:
 		{
 			szHidDescriptor = AmtPtp5DefaultHidDescriptor.DescriptorList[0].wReportLength;
 			pSelectedHidDescriptor = AmtPtp5ReportDescriptor;
@@ -314,6 +315,10 @@ AmtPtpGetReportDescriptor(
 		case USB_DEVICE_ID_APPLE_WELLSPRING7A_ANSI:
 		case USB_DEVICE_ID_APPLE_WELLSPRING7A_ISO:
 		case USB_DEVICE_ID_APPLE_WELLSPRING7A_JIS:
+		/* ED F2: Wellspring 5A usa el descriptor 7A (geometria real 10030x6880) */
+		case USB_DEVICE_ID_APPLE_WELLSPRING5A_ANSI:
+		case USB_DEVICE_ID_APPLE_WELLSPRING5A_ISO:
+		case USB_DEVICE_ID_APPLE_WELLSPRING5A_JIS:
 		{
 			szHidDescriptor = AmtPtp7aDefaultHidDescriptor.DescriptorList[0].wReportLength;
 			pSelectedHidDescriptor = AmtPtp7aReportDescriptor;
